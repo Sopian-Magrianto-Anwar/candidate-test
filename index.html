@@ -4,6 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Beam Analysis Plot</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: sans-serif; padding: 20px; }
+        canvas { max-width: 800px; margin-bottom: 30px; }
+        table { margin-bottom: 20px; }
+    </style>
 </head>
 <body>
     <form>
@@ -19,7 +25,7 @@
             </tr>
             <tr>
                 <td>Load Force (w)</td>
-                <td><input type="text" id="w"> kN/m</td>
+                <td><input type="text" id="w" value="7.25"> kN/m</td>
             </tr>
             <tr>
                 <td>Primary Span (L1)</td>
@@ -27,7 +33,7 @@
             </tr>
             <tr>
                 <td>Secondary Span (L2)</td>
-                <td><input type="text" id="secondarySpan" value=""> m</td>
+                <td><input type="text" id="secondarySpan" value="6"> m</td>
             </tr>
             <tr>
                 <td colspan="2"><hr></td>
@@ -52,51 +58,90 @@
             </tr>
         </table>
     </form>
-    <canvas id="deflection_plot"></canvas>
-    <canvas id="shear_force_plot"></canvas>
-    <canvas id="bending_moment_plot"></canvas>
+    <div>
+        <h3>Deflection (mm)</h3>
+        <canvas id="deflection_plot"></canvas>
+    </div>
+    <div>
+        <h3>Shear Force (kN)</h3>
+        <canvas id="shear_force_plot"></canvas>
+    </div>
+    <div>
+        <h3>Bending Moment (kNm)</h3>
+        <canvas id="bending_moment_plot"></canvas>
+    </div>
 
     <script src="js/beam-analysis.js"></script>
     <script src="js/analysis-plotter.js"></script>
+
 
     <script>
         /**
          * Get float value of specified field
          */
         function floatVal(id) {
-            return parseFloat(
-                document.getElementById(id).value
-            );
+            var val = parseFloat(document.getElementById(id).value);
+            return isNaN(val) ? 0 : val;
         }
 
         function stringVal(id) {
             return document.getElementById(id).value;
         }
 
+        document.getElementById('condition').addEventListener('change', function() {
+            var secondarySpanInput = document.getElementById('secondarySpan');
+            if (this.value === 'simply-supported') {
+                secondarySpanInput.value = '';
+                secondarySpanInput.disabled = true;
+            } else {
+                secondarySpanInput.disabled = false;
+                if (!secondarySpanInput.value) secondarySpanInput.value = '6';
+            }
+            document.getElementById('calculate').click();
+        });
+
         document.getElementById('calculate').addEventListener('click', function(e) {
             var beam = new Beam();
+            var condition = stringVal('condition');
 
             beam.primarySpan    = floatVal('primarySpan');
             beam.secondarySpan  = floatVal('secondarySpan');
+            beam.j2             = floatVal('j2'); // Task 2 requirement
             beam.material       = new Material('No Name', {
                 EI : floatVal('EI')
             });
 
-            var plotter = {
-                deflection      : new AnalysisPlotter('deflection_plot'),
-                shearForce      : new AnalysisPlotter('shear_force_plot'),
-                bendingMoment   : new AnalysisPlotter('bending_moment_plot')
+
+            // Initialize plotters if not already done (or reuse them)
+            if (!window.plotters) {
+                window.plotters = {
+                    deflection      : new AnalysisPlotter('deflection_plot'),
+                    shearForce      : new AnalysisPlotter('shear_force_plot'),
+                    bendingMoment   : new AnalysisPlotter('bending_moment_plot')
+                };
             }
 
             var beamAnalysis        = new BeamAnalysis();
-            var deflectionData      = beamAnalysis.getDeflection(beam, floatVal('w'), stringVal('condition'));
-            var bendingMomentData   = beamAnalysis.getBendingMoment(beam, floatVal('w'), stringVal('condition'));
-            var shearForceData      = beamAnalysis.getShearForce(beam, floatVal('w'), stringVal('condition'));
+            var deflectionData      = beamAnalysis.getDeflection(beam, floatVal('w'), condition);
+            var bendingMomentData   = beamAnalysis.getBendingMoment(beam, floatVal('w'), condition);
+            var shearForceData      = beamAnalysis.getShearForce(beam, floatVal('w'), condition);
 
-            plotter.deflection.plot(deflectionData);
-            plotter.shearForce.plot(shearForceData);
-            plotter.bendingMoment.plot(bendingMomentData);
+            // Pass condition to the data objects
+            deflectionData.condition = condition;
+            bendingMomentData.condition = condition;
+            shearForceData.condition = condition;
+
+            window.plotters.deflection.plot(deflectionData);
+            window.plotters.shearForce.plot(shearForceData);
+            window.plotters.bendingMoment.plot(bendingMomentData);
         });
+
+        // Trigger initial calculation
+        window.addEventListener('load', function() {
+            // Set initial state of secondary span
+            document.getElementById('condition').dispatchEvent(new Event('change'));
+        });
+
     </script>
 </body>
-</html>
+</html>
